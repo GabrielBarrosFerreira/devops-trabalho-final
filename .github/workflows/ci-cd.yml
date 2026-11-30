@@ -168,3 +168,79 @@ jobs:
           kubectl -n conversor describe pods
           kubectl -n conversor logs -l app=conversor --all-containers --previous
           kubectl -n conversor get events --sort-by=.lastTimestamp
+
+  # --------------------------------------------------------- DEPLOY: NOMAD
+  deploy-nomad:
+    name: "3b · Deploy Nomad (agente dev)"
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    env:
+      IMAGE: ${{ needs.build.outputs.image }}
+      NOMAD_VERSION: "2.1.1"
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Instalar Nomad
+        run: |
+          curl -fsSLo /tmp/nomad.zip "https://releases.hashicorp.com/nomad/${NOMAD_VERSION}/nomad_${NOMAD_VERSION}_linux_amd64.zip"
+          unzip -o /tmp/nomad.zip nomad -d /tmp
+          sudo install -m 0755 /tmp/nomad /usr/local/bin/nomad
+          nomad version
+
+      - name: Subir agente Nomad em modo dev (efêmero)
+        run: |
+          sudo sh -c 'nohup nomad agent -dev -bind 0.0.0.0 -log-level INFO > /tmp/nomad-agent.log 2>&1 &'
+          for _ in $(seq 1 30); do
+            nomad node status 2>/dev/null | grep -q ready && break
+            sleep 2
+          done
+          nomad node status | grep ready
+
+      - name: Login no GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Baixar a imagem publicada
+        run: docker pull "$IMAGE"
+
+      - name: Validar o job
+        run: |
+          nomad fmt -check nomad/
+          nomad job validate -var "image=$IMAGE" nomad/conversor.nomad.hcl
+
+      - name: nomad job run (acompanha o deployment até ficar saudável)
+        run: nomad job run -var "image=$IMAGE" nomad/conversor.nomad.hcl
+
+      - name: Smoke test pelo service discovery do Nomad
+        run: |
+          ADDR=$(nomad service info -t '{{ range . }}{{ .Address }}:{{ .Port }}{{ "\n" }}{{ end }}' conversor | head -n1)
+          echo "Instância encontrada no catálogo: $ADDR"
+          ./scripts/smoke-test.sh "http://$ADDR"
+
+      - name: Resumo do deploy
+        run: |
+          {
+            echo "### Nomad — \`$IMAGE\`"
+            echo '```'
+            nomad job status conversor
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Diagnóstico (só roda se algo falhar)
+        if: failure()
+        run: |
+          set +e
+          nomad job status -verbose conversor
+          for id in $(nomad job allocs -t '{{ range . }}{{ .ID }}{{ "\n" }}{{ end }}' conversor); do
+            nomad alloc status "$id"
+            nomad alloc logs -stderr "$id"
+          done
+          tail -n 100 /tmp/nomad-agent.log

@@ -129,6 +129,8 @@ Num terminal, deixe o agente rodando. Em modo dev, servidor e cliente rodam num 
 sudo nomad agent -dev -bind 0.0.0.0
 ```
 
+Se o Nomad foi instalado pelo apt e o agente não subir por porta em uso, o serviço do sistema (`nomad.service`) já está ocupando as portas: veja [Solução de problemas](#solução-de-problemas).
+
 O painel fica em <http://127.0.0.1:4646/ui>. Em outro terminal, na pasta do repositório (a imagem é a mesma do Kubernetes, com a tag lida do `kustomization.yaml`):
 
 ```bash

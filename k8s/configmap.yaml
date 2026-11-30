@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: conversor-config
+data:
+  # Configuração fora da imagem (Aula 10): a imagem é a mesma em todo lugar, o que muda é isto.
+  # O endpoint /info mostra este valor.
+  AMBIENTE: "kubernetes"

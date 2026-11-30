@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: conversor
+  labels:
+    app: conversor
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5 # ReplicaSets antigos guardados para o rollout undo
+  selector:
+    matchLabels:
+      app: conversor # precisa casar com os labels do template
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0 # nunca fica abaixo do desejado durante a troca
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: conversor
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001 # o mesmo UID do USER no Dockerfile
+      containers:
+        - name: api
+          # A tag imutável vem do kustomization.yaml (images.newTag).
+          # Aplique sempre com: kubectl apply -k k8s/
+          image: ghcr.io/gabrielbarrosferreira/devops-trabalho-final
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: conversor-config
+          startupProbe: # até 60s para subir (12 x 5s); segura as outras duas
+            httpGet: { path: /health, port: http }
+            failureThreshold: 12
+            periodSeconds: 5
+          readinessProbe: # pode receber tráfego? -> se falhar, sai do Service
+            httpGet: { path: /ready, port: http }
+            periodSeconds: 5
+          livenessProbe: # o processo travou? -> reinicia. Nunca depende de nada externo
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          resources: # request < limit -> QoS Burstable
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # o serviço não grava nada em disco
+            capabilities:
+              drop: ["ALL"]

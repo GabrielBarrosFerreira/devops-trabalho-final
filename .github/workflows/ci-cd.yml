@@ -39,6 +39,9 @@ jobs:
       - name: Testes + cobertura
         run: pytest --cov=app --cov-report=term-missing --cov-report=xml
 
+      - name: Validar manifestos Kubernetes (render do Kustomize)
+        run: kubectl kustomize k8s/ > /dev/null
+
       - name: Publicar relatório de cobertura
         uses: actions/upload-artifact@v7
         with:
@@ -99,3 +102,69 @@ jobs:
       - name: Publicar no GHCR
         if: github.event_name != 'pull_request'
         run: docker push "${{ steps.nome.outputs.image }}"
+
+  # ---------------------------------------------------- DEPLOY: KUBERNETES
+  deploy-k8s:
+    name: "3a · Deploy Kubernetes (kind)"
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    env:
+      IMAGE: ${{ needs.build.outputs.image }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Criar cluster kind efêmero
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: trabalho
+
+      - name: Login no GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Baixar a imagem publicada e carregar no cluster
+        run: |
+          docker pull "$IMAGE"
+          kind load docker-image "$IMAGE" --name trabalho
+
+      - name: Fixar a tag desta execução (Kustomize, sem sed)
+        working-directory: k8s
+        # ${IMAGE%%:*} = nome sem a tag
+        run: kustomize edit set image "${IMAGE%%:*}=${IMAGE}"
+
+      - name: kubectl apply
+        run: kubectl apply -k k8s/
+
+      - name: Aguardar o rollout
+        run: kubectl -n conversor rollout status deploy/conversor --timeout=180s
+
+      - name: Smoke test pelo Service
+        run: |
+          kubectl -n conversor port-forward svc/conversor 8080:80 > /tmp/port-forward.log 2>&1 &
+          ./scripts/smoke-test.sh http://127.0.0.1:8080
+
+      - name: Resumo do deploy
+        run: |
+          {
+            echo "### Kubernetes (kind) — \`$IMAGE\`"
+            echo '```'
+            kubectl -n conversor get deploy,rs,pods,svc,endpoints -o wide
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Diagnóstico (só roda se algo falhar)
+        if: failure()
+        run: |
+          set +e
+          kubectl -n conversor get all -o wide
+          kubectl -n conversor describe pods
+          kubectl -n conversor logs -l app=conversor --all-containers --previous
+          kubectl -n conversor get events --sort-by=.lastTimestamp

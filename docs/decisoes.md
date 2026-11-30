@@ -4,19 +4,19 @@ As escolhas deste projeto, o porquê de cada uma e onde ela aparece no repositó
 
 ## Decisões
 
-1. **Serviço sem estado.** O serviço não guarda nada entre uma requisição e outra, então as réplicas são idênticas e intercambiáveis (Aula 9). Se guardasse dados na memória, cada réplica teria os seus. *Onde:* `app/`.
-2. **GitHub Actions + GHCR, sem senha guardada.** O pipeline usa o `GITHUB_TOKEN`, que nasce e morre com cada job, e cada job pede só a permissão de que precisa (Aulas 7 e 8). *Onde:* blocos `permissions` do `.github/workflows/ci-cd.yml`.
-3. **A tag da imagem é o commit (`sha-<commit>`), nunca `latest`.** A mesma imagem vai para os dois orquestradores: "construa uma vez, implante muitas" (Aula 7). *Onde:* passo "Definir o nome imutável da imagem".
-4. **Pull Request testa e constrói, mas não publica nem implanta.** Só a `main` (ou um disparo manual) publica e implanta (Aula 6). *Onde:* `if: github.event_name != 'pull_request'`.
+1. **Serviço sem estado.** O serviço não guarda nada entre uma requisição e outra, então as réplicas são idênticas e intercambiáveis. Se guardasse dados na memória, cada réplica teria os seus. *Onde:* `app/`.
+2. **GitHub Actions + GHCR, sem senha guardada.** O pipeline usa o `GITHUB_TOKEN`, que nasce e morre com cada job, e cada job pede só a permissão de que precisa. *Onde:* blocos `permissions` do `.github/workflows/ci-cd.yml`.
+3. **A tag da imagem é o commit (`sha-<commit>`), nunca `latest`.** A mesma imagem vai para os dois orquestradores: "construa uma vez, implante muitas". *Onde:* passo "Definir o nome imutável da imagem".
+4. **Pull Request testa e constrói, mas não publica nem implanta.** Só a `main` (ou um disparo manual) publica e implanta. *Onde:* `if: github.event_name != 'pull_request'`.
 5. **A imagem é testada antes de ser publicada:** sobe um container, confere que não roda como root e roda o smoke test. *Onde:* passo "Verificar a imagem".
-6. **Deploy em ambientes descartáveis criados pelo próprio pipeline.** Sem nuvem paga, cada commit prova que os manifestos realmente sobem, e o pipeline não guarda credencial de nenhum cluster (Aula 11, push × pull). *Onde:* jobs `3a` e `3b`.
-7. **O Kustomize troca a tag da imagem** por edição de estrutura, não por `sed` (Aula 11). *Onde:* `k8s/kustomization.yaml` e passo "Fixar a tag desta execução".
-8. **Liveness só no `/health`, readiness no `/ready`.** A liveness nunca depende de nada externo, senão uma lentidão vira queda em cascata (Aula 10). *Onde:* probes em `k8s/deployment.yaml` e checks em `nomad/conversor.nomad.hcl`.
-9. **Configuração fora da imagem.** `AMBIENTE` vem do ConfigMap no Kubernetes e do bloco `env` no Nomad (Aula 10). *Onde:* `k8s/configmap.yaml` e bloco `env` do job.
+6. **Deploy em ambientes descartáveis criados pelo próprio pipeline.** Sem nuvem paga, cada commit prova que os manifestos realmente sobem, e o pipeline não guarda credencial de nenhum cluster. *Onde:* jobs `3a` e `3b`.
+7. **O Kustomize troca a tag da imagem** por edição de estrutura, não por `sed`. *Onde:* `k8s/kustomization.yaml` e passo "Fixar a tag desta execução".
+8. **Liveness só no `/health`, readiness no `/ready`.** A liveness nunca depende de nada externo, senão uma lentidão vira queda em cascata. *Onde:* probes em `k8s/deployment.yaml` e checks em `nomad/conversor.nomad.hcl`.
+9. **Configuração fora da imagem.** `AMBIENTE` vem do ConfigMap no Kubernetes e do bloco `env` no Nomad. *Onde:* `k8s/configmap.yaml` e bloco `env` do job.
 
 ## Kubernetes × Nomad
 
-A mesma ideia (Aula 9: você declara o estado desejado e o orquestrador reconcilia sem parar), com nomes diferentes:
+A mesma ideia (vc declara o estado desejado e o orquestrador reconcilia sem parar), com nomes diferentes:
 
 | Conceito | Kubernetes | Nomad |
 |---|---|---|
@@ -37,15 +37,11 @@ A mesma ideia (Aula 9: você declara o estado desejado e o orquestrador reconcil
 | Ver o estado | `get` / `describe` / `logs` | `job status` / `alloc status` / `alloc logs` |
 | Linguagem | YAML | HCL, a mesma do Terraform (Aula 13) |
 
-O Nomad não aparece nas aulas. É outro orquestrador, da HashiCorp, a mesma empresa e a mesma linguagem (HCL) do Terraform da Aula 13. É mais simples que o Kubernetes: um binário só, que pode rodar tudo num processo em modo de desenvolvimento.
-
 ## Limitações
 
 - **Ambiente descartável:** o kind e o Nomad do pipeline somem no fim do job, então nada fica no ar depois do run. Em produção, o mesmo pipeline apontaria para um cluster de verdade ou usaria GitOps com ArgoCD.
 - **Sem banco de dados:** o serviço é sem estado de propósito; não há dados para persistir nem migrar.
 - **Nomad em modo dev:** servidor e cliente num processo só, sem alta disponibilidade e sem controle de acesso. Serve para provar o job, não para produção.
-
-Próximos passos: GitOps com ArgoCD, varredura de vulnerabilidades da imagem com Trivy no job de Build e um cluster de verdade como destino do deploy.
 
 ## Problemas encontrados e como resolvi
 

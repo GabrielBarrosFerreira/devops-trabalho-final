@@ -2,13 +2,13 @@
 
 [![CI/CD](https://github.com/GabrielBarrosFerreira/devops-trabalho-final/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/GabrielBarrosFerreira/devops-trabalho-final/actions/workflows/ci-cd.yml)
 
-Microsserviço em Python (FastAPI) que converte temperatura e comprimento, com uma página inicial simples. Trabalho final da disciplina **DevOps na Prática** (UFLA, 2026/2): a cada push na `main`, o GitHub Actions testa, constrói e publica a imagem, e faz o deploy dela num Kubernetes (kind) e num Nomad criados na hora.
+Microsserviço em Python (FastAPI) que converte temperatura e comprimento, com uma página inicial simples. Trabalho final da disciplina: a cada push na `main`, o GitHub Actions testa, constrói e publica a imagem, e faz o deploy dela num Kubernetes (kind) e num Nomad criados na hr
 
 ## O serviço
 
-Converte temperatura (°C, °F, K) e comprimento (metro, quilômetro, milha, pé). É **sem estado**: não guarda nada entre uma requisição e outra, então qualquer réplica responde igual. Por isso ele roda com 2 réplicas no Kubernetes e 2 no Nomad.
+Converte temperatura (°C, °F, K) e comprimento (metro, quilômetro, milha, pé). É **sem estado**: não guarda nada entre uma requisição e outra, ent qualquer réplica responde igual. Por isso ele roda com 2 replicas no Kubernetes e 2 no Nomad.
 
-| Rota | Para que serve |
+| Rota | Praa q serve |
 |---|---|
 | `GET /` | Página inicial: converte pelo navegador e mostra qual réplica respondeu |
 | `GET /health` | Liveness: o processo está de pé |
@@ -25,7 +25,7 @@ $ curl "http://localhost:8000/api/converter?valor=100&de=c&para=f"
 {"valor":100.0,"de":"c","para":"f","resultado":212.0}
 ```
 
-O `/info` é a prova do deploy: `versao` mostra o commit da imagem, `ambiente` mostra onde ela roda (`kubernetes`, `nomad`, `docker`...) e `host` muda de uma réplica para outra.
+O `/info` é a prova do deploy: `versao` mostra o commit da imagm, `ambiente` mostra onde ela roda (`kubernetes`, `nomad`, `docker`...) e `host` muda de uma réplica para outra.
 
 ## Pipeline de CI/CD
 

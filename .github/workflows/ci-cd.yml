@@ -194,7 +194,16 @@ jobs:
 
       - name: Subir agente Nomad em modo dev (efêmero)
         run: |
-          sudo sh -c 'nohup nomad agent -dev -bind 0.0.0.0 -log-level INFO > /tmp/nomad-agent.log 2>&1 &'
+          # O runner é uma VM de nuvem: a detecção de nuvem do Nomad (AWS, GCE...) consulta o serviço de
+          # metadados, estoura o tempo e derruba o agente. Num agente descartável ela não serve: fica desligada.
+          cat > /tmp/nomad-ci.hcl <<'EOF'
+          client {
+            options = {
+              "fingerprint.denylist" = "env_aws,env_gce,env_azure,env_digitalocean"
+            }
+          }
+          EOF
+          sudo sh -c 'nohup nomad agent -dev -bind 0.0.0.0 -config /tmp/nomad-ci.hcl -log-level INFO > /tmp/nomad-agent.log 2>&1 &'
           for _ in $(seq 1 30); do
             nomad node status 2>/dev/null | grep -q ready && break
             sleep 2
